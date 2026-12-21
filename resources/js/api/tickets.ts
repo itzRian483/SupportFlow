@@ -6,6 +6,7 @@ import type {
     Ticket,
     TicketCreatePayload,
     TicketFilters,
+    TicketSummary,
     TicketUpdatePayload,
 } from '../types/ticket';
 
@@ -64,6 +65,12 @@ export async function deleteTicket(id: number): Promise<string> {
     const response = await apiClient.delete<ApiMessageResponse>(`/tickets/${id}`);
 
     return response.data.message;
+}
+
+export async function generateTicketSummary(id: number): Promise<TicketSummary> {
+    const response = await apiClient.post<ApiDataResponse<TicketSummary>>(`/tickets/${id}/summary`);
+
+    return response.data.data;
 }
 
 export async function fetchDashboardStats(): Promise<DashboardStats> {

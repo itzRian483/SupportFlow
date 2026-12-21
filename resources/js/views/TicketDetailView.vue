@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { parseApiError } from '../api/errors';
-import { deleteTicket, fetchTicket, updateTicket } from '../api/tickets';
+import { deleteTicket, fetchTicket, generateTicketSummary, updateTicket } from '../api/tickets';
 import ConfirmDialog from '../components/ConfirmDialog.vue';
 import PriorityBadge from '../components/PriorityBadge.vue';
 import StatusBadge from '../components/StatusBadge.vue';
@@ -65,6 +65,27 @@ const saveFieldErrors = ref<Record<string, string[]>>({});
 const showDeleteDialog = ref(false);
 const isDeleting = ref(false);
 const deleteError = ref<string | null>(null);
+
+const summary = ref<string | null>(null);
+const summaryError = ref<string | null>(null);
+const isGeneratingSummary = ref(false);
+let summaryRequestToken = 0;
+
+const summaryActionLabel = computed(() => {
+    if (isGeneratingSummary.value) {
+        return summary.value ? 'Regenerating…' : 'Generating summary…';
+    }
+
+    if (summary.value) {
+        return 'Regenerate';
+    }
+
+    if (summaryError.value) {
+        return 'Try again';
+    }
+
+    return 'Generate AI Summary';
+});
 
 const isDirty = computed(() => {
     const current = ticket.value;
@@ -227,6 +248,7 @@ async function saveChanges(): Promise<void> {
         const updated = await updateTicket(current.id, payload);
 
         applyTicket(updated);
+        resetSummaryState();
         isEditing.value = false;
         saveSuccess.value = true;
         isSaving.value = false;
@@ -283,6 +305,52 @@ async function confirmDelete(): Promise<void> {
         isDeleting.value = false;
     }
 }
+
+function resetSummaryState(): void {
+    summaryRequestToken += 1;
+    summary.value = null;
+    summaryError.value = null;
+    isGeneratingSummary.value = false;
+}
+
+async function generateSummary(): Promise<void> {
+    if (!ticket.value || isGeneratingSummary.value) {
+        return;
+    }
+
+    const ticketId = ticket.value.id;
+    const requestToken = ++summaryRequestToken;
+
+    isGeneratingSummary.value = true;
+    summaryError.value = null;
+
+    try {
+        const result = await generateTicketSummary(ticketId);
+
+        if (requestToken !== summaryRequestToken) {
+            return;
+        }
+
+        summary.value = result.summary;
+    } catch (caught) {
+        if (requestToken !== summaryRequestToken) {
+            return;
+        }
+
+        summaryError.value = parseApiError(caught).message;
+    } finally {
+        if (requestToken === summaryRequestToken) {
+            isGeneratingSummary.value = false;
+        }
+    }
+}
+
+watch(
+    () => props.ticketId,
+    () => {
+        resetSummaryState();
+    },
+);
 
 onMounted(() => {
     void load();
@@ -541,6 +609,44 @@ onMounted(() => {
                     <section class="detail-panel" aria-labelledby="description-title">
                         <h2 id="description-title">Description</h2>
                         <p class="ticket-description">{{ ticket.description }}</p>
+                    </section>
+
+                    <section
+                        class="detail-panel ai-summary-panel"
+                        aria-labelledby="ai-summary-title"
+                        :aria-busy="isGeneratingSummary"
+                    >
+                        <div class="ai-summary-head">
+                            <h2 id="ai-summary-title">AI Summary</h2>
+                            <button
+                                type="button"
+                                class="btn btn--primary btn--sm"
+                                :disabled="isGeneratingSummary"
+                                @click="generateSummary"
+                            >
+                                <span
+                                    v-if="isGeneratingSummary"
+                                    class="spinner"
+                                    aria-hidden="true"
+                                ></span>
+                                {{ summaryActionLabel }}
+                            </button>
+                        </div>
+
+                        <p v-if="summaryError" class="alert alert--error" role="alert">
+                            {{ summaryError }}
+                        </p>
+
+                        <template v-if="summary">
+                            <p class="ai-summary-text">{{ summary }}</p>
+                            <p class="ai-summary-notice">AI-generated — review for accuracy.</p>
+                        </template>
+                        <p v-else-if="isGeneratingSummary" class="ai-summary-empty" role="status">
+                            Generating a concise summary…
+                        </p>
+                        <p v-else-if="!summaryError" class="ai-summary-empty">
+                            No summary yet. Generate one for a quick overview of this ticket.
+                        </p>
                     </section>
                 </div>
 

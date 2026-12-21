@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    'groq' => [
+        'api_key' => env('GROQ_API_KEY'),
+        'model' => env('GROQ_MODEL', 'openai/gpt-oss-20b'),
+        'timeout' => (int) env('GROQ_TIMEOUT', 25),
+        'connect_timeout' => (int) env('GROQ_CONNECT_TIMEOUT', 5),
+        'max_description_characters' => (int) env('GROQ_MAX_DESCRIPTION_CHARACTERS', 6000),
+    ],
+
 ];

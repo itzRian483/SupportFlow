@@ -39,6 +39,10 @@ export interface Ticket {
     updated_at: string;
 }
 
+export interface TicketSummary {
+    summary: string;
+}
+
 export interface TicketCreatePayload {
     subject: string;
     customer_name: string;
